@@ -19,6 +19,7 @@ import '../services/camera/video_file_source.dart';
 import '../services/network/physics_socket.dart';
 import 'calibration_controller.dart';
 import 'experiment_settings.dart';
+import 'server_consent.dart';
 import 'telemetry_buffer.dart';
 import 'video_input.dart';
 
@@ -220,7 +221,7 @@ class SessionController extends Notifier<SessionState> {
       if (!state.isActive || previous == null) return;
       if (previous.backendUrl != next.backendUrl) {
         log.i('Backend changed mid-session to ${next.backendUrl}');
-        _startSocket(next.backendUrl);
+        _connect(next.backendUrl);
       } else if (previous.mode != next.mode ||
           previous.massKg != next.massKg ||
           previous.secondMassKg != next.secondMassKg ||
@@ -257,6 +258,7 @@ class SessionController extends Notifier<SessionState> {
       return;
     }
     _sessionEpoch++;
+    _fallbackOffered = false;
     _resetCounters();
     final settings = ref.read(experimentSettingsProvider);
     final calibration = ref.read(calibrationProvider);
@@ -320,7 +322,7 @@ class SessionController extends Notifier<SessionState> {
       phase: SessionPhase.running,
       frameSize: frameSize ?? fallbackFrameSize,
     );
-    _startSocket(ref.read(experimentSettingsProvider).backendUrl);
+    _connect(ref.read(experimentSettingsProvider).backendUrl);
     _setLocalEstimates(true);
     _statsTimer = Timer.periodic(
       const Duration(seconds: 1),
@@ -438,6 +440,20 @@ class SessionController extends Notifier<SessionState> {
       return;
     }
     final epoch = _recordingEpoch;
+    final url = ref.read(experimentSettingsProvider).backendUrl;
+    if (!await _maySend(url)) {
+      if (ref.mounted && epoch == _recordingEpoch) {
+        state = state.copyWith(
+          recordingPhase: RecordingPhase.failed,
+          recordingMessage:
+              'Not analyzed: the video stayed on this device. To analyze '
+              'it, allow ${describeServer(url)} or choose another tracker '
+              'in Settings.',
+        );
+      }
+      return;
+    }
+    if (!ref.mounted || epoch != _recordingEpoch) return;
     _recordedObservations.clear();
     _recordedAnalysisError = null;
     state = state.copyWith(
@@ -447,7 +463,7 @@ class SessionController extends Notifier<SessionState> {
     );
     try {
       final states = await _recordedAnalyzer.analyze(
-        url: ref.read(experimentSettingsProvider).backendUrl,
+        url: url,
         config: config,
         selection: selection,
         secondSelection: _recordedSecondSelection,
@@ -783,7 +799,59 @@ class SessionController extends Notifier<SessionState> {
     if (ref.mounted) state = const SessionState();
   }
 
-  /// Connects to [url], replacing any socket that is already open.
+  /// True when frames may go to [url]: it stays on this device, or the
+  /// student said yes to it.
+  Future<bool> _maySend(String url) {
+    final consent = ref.read(serverConsentProvider.notifier);
+    if (consent.isAllowed(url)) return Future.value(true);
+    return consent.ask(ConsentRequest(url, consentReasonFor(url)));
+  }
+
+  /// Connects to [url] once the student has agreed that video may go
+  /// there. Until then no socket is open and nothing is sent.
+  void _connect(String url) {
+    _stopSocket();
+    final consent = ref.read(serverConsentProvider.notifier);
+    if (consent.isAllowed(url)) {
+      _startSocket(url);
+      return;
+    }
+    final epoch = _sessionEpoch;
+    state = state.copyWith(connection: ConnectionStatus.idle);
+    _maySend(url).then((yes) {
+      if (!ref.mounted || epoch != _sessionEpoch || !state.isActive) return;
+      // The student picked another backend while the question was up.
+      if (ref.read(experimentSettingsProvider).backendUrl != url) return;
+      if (yes) {
+        _startSocket(url);
+      } else {
+        _keptOnDevice(url);
+      }
+    });
+  }
+
+  /// The student said no to [url]: track on this device if it can,
+  /// otherwise send nothing and say so.
+  void _keptOnDevice(String url) {
+    final settings = ref.read(experimentSettingsProvider.notifier);
+    if (LocalTracker.supported) {
+      state = state.copyWith(
+        backendNotice:
+            'Tracking on this device instead. Your video stays here.',
+      );
+      settings.setBackendUrl(LocalTracker.url);
+      return;
+    }
+    state = state.copyWith(
+      backendNotice:
+          'Nothing is being sent, so there are no measurements. This '
+          'browser can only track by sending video to a server. To allow '
+          'it, choose a server in Settings.',
+    );
+  }
+
+  /// Connects to [url], replacing any socket that is already open. Only
+  /// [_connect] calls this, after the consent check.
   void _startSocket(String url) {
     _stopSocket();
     _hasPhysics = false;
@@ -800,8 +868,8 @@ class SessionController extends Notifier<SessionState> {
       _localStartTimer = Timer(localStartTimeout, () {
         if (socket == _socket && socket.status != ConnectionStatus.live) {
           _fallBackToServer(
-            'The tracker on this device took too long to start. '
-            'Using the online server instead.',
+            ConsentReason.couldNotStart,
+            'The tracker on this device took too long to start.',
           );
         }
       });
@@ -811,9 +879,9 @@ class SessionController extends Notifier<SessionState> {
         socket.statusChanges.listen((status) {
           if (local && status == ConnectionStatus.offline) {
             _fallBackToServer(
+              ConsentReason.couldNotStart,
               "This browser couldn't run the tracker on this device "
-              '(${LocalTracker.failure ?? 'it stopped'}). '
-              'Using the online server instead.',
+              '(${LocalTracker.failure ?? 'it stopped'}).',
             );
             return;
           }
@@ -884,23 +952,53 @@ class SessionController extends Notifier<SessionState> {
     );
     if (median > localTooSlowMs) {
       _fallBackToServer(
-        'This device tracks too slowly (${median.round()} ms a frame). '
-        'Using the online server instead.',
+        ConsentReason.tooSlow,
+        'This device tracks too slowly (${median.round()} ms a frame).',
       );
     }
   }
 
-  /// Moves tracking to the online server, once, saying why.
-  void _fallBackToServer(String reason) {
+  /// Offers to move tracking to the online server, once a session, saying
+  /// why. Nothing moves unless the student says yes.
+  Future<void> _fallBackToServer(ConsentReason reason, String detail) async {
     _localStartTimer?.cancel();
-    final settings = ref.read(experimentSettingsProvider);
-    if (!LocalTracker.isLocal(settings.backendUrl)) return;
-    log.w(reason);
-    state = state.copyWith(backendNotice: reason);
-    ref
-        .read(experimentSettingsProvider.notifier)
-        .setBackendUrl(AppConfig.defaultBackendUrl);
+    if (_fallbackOffered) return;
+    if (!LocalTracker.isLocal(
+      ref.read(experimentSettingsProvider).backendUrl,
+    )) {
+      return;
+    }
+    _fallbackOffered = true;
+    log.w(detail);
+    final server = AppConfig.defaultBackendUrl;
+    final epoch = _sessionEpoch;
+    final yes = await ref
+        .read(serverConsentProvider.notifier)
+        .ask(ConsentRequest(server, reason, detail: detail));
+    if (!ref.mounted || epoch != _sessionEpoch) return;
+    if (!LocalTracker.isLocal(
+      ref.read(experimentSettingsProvider).backendUrl,
+    )) {
+      return;
+    }
+    if (yes) {
+      state = state.copyWith(
+        backendNotice: 'Tracking moved to ${describeServer(server)}.',
+      );
+      ref.read(experimentSettingsProvider.notifier).setBackendUrl(server);
+      return;
+    }
+    state = state.copyWith(
+      backendNotice: reason == ConsentReason.tooSlow
+          ? 'Tracking stays on this device, so it may lag. Your video stays '
+                'here.'
+          : 'Nothing was sent, so there are no measurements. $detail Try '
+                'another browser, or choose a server in Settings.',
+    );
   }
+
+  /// The offer to use the server is made once a session.
+  bool _fallbackOffered = false;
 
   void dismissBackendNotice() =>
       state = state.copyWith(clearBackendNotice: true);

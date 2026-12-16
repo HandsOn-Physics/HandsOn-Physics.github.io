@@ -38,6 +38,9 @@ if HERE not in sys.path:
 import uvicorn  # noqa: E402
 from fastapi.responses import HTMLResponse  # noqa: E402
 
+# Students reach this server through a public tunnel, so the camera debug view
+# (backend/app.py) is always off here, whatever the environment says.
+os.environ.pop("HANDSON_DEBUG_VIEW", None)
 from app import app  # noqa: E402
 
 APP_URL = os.environ.get("HANDSON_APP_URL", "https://handson-physics.github.io/")

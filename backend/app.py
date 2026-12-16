@@ -39,8 +39,14 @@ Protocol on ws://<host>:8000/ws/frames
 Frames that arrive while the engine is busy are dropped in favour of the newest
 one, so the client never builds up lag. Dropped frames are never decoded.
 
-Debug view: open http://<host>:8000/debug in a browser to watch the annotated stream
-(boxes, IDs, trails, calibrated plane) of the most recent phone connection.
+Debug view: off by default, because it shows a student's camera to anyone who
+opens it. For local development only, start the server with HANDSON_DEBUG_VIEW=1
+and open http://localhost:8000/debug to watch the annotated stream (boxes, IDs,
+trails, calibrated plane) of the most recent connection. Never set it on a hosted
+or classroom server.
+
+Privacy: frames live only in memory while they are processed. Nothing here
+writes a frame to disk or puts image data in a log.
 
 Run with:  uvicorn app:app --host 0.0.0.0 --port 8000 --ws-max-size 1048576
 """
@@ -97,8 +103,15 @@ class DebugSnapshot:
     trails: dict
 
 
-# Latest frame + result per open connection, for the /debug view.
+def debug_view_enabled() -> bool:
+    """The /debug view, for local development only: HANDSON_DEBUG_VIEW=1."""
+    return os.environ.get("HANDSON_DEBUG_VIEW", "").strip().lower() in ("1", "true", "yes")
+
+
+# Latest frame + result per open connection, for the /debug view. Stays empty,
+# and holds no frames, unless the debug view is on.
 app.state.debug = {}
+app.state.debug_view = debug_view_enabled()
 _connection_ids = itertools.count(1)
 
 
@@ -300,7 +313,8 @@ async def frames_ws(ws: WebSocket) -> None:
             result["queue_ms"] = round((t0 - frame.received_monotonic) * 1000, 2)
             result["latency_ms"] = round((time.perf_counter() - frame.received_monotonic) * 1000, 2)
             result["stats"] = {"received": slot.received, "dropped": slot.dropped, **stats}
-            ws.app.state.debug[conn_id] = DebugSnapshot(image, result, dict(trails.update(result["objects"])))
+            if ws.app.state.debug_view:
+                ws.app.state.debug[conn_id] = DebugSnapshot(image, result, dict(trails.update(result["objects"])))
             await send(result)
 
     receiver = asyncio.create_task(receive_loop())
@@ -325,12 +339,10 @@ img{display:block;max-width:100%;margin:auto}p{text-align:center}</style></head>
 Boxes, IDs and trails come from the same JSON the app receives.</p></body></html>"""
 
 
-@app.get("/debug", response_class=HTMLResponse)
 def debug_page() -> str:
     return DEBUG_PAGE
 
 
-@app.get("/debug/stream")
 async def debug_stream(fps: float = 15.0) -> StreamingResponse:
     """MJPEG stream of the newest connection's frames with the overlay drawn on."""
 
@@ -348,3 +360,9 @@ async def debug_stream(fps: float = 15.0) -> StreamingResponse:
             await asyncio.sleep(1 / fps)
 
     return StreamingResponse(frames(), media_type="multipart/x-mixed-replace; boundary=frame")
+
+
+if app.state.debug_view:
+    logger.warning("HANDSON_DEBUG_VIEW is on: /debug shows camera frames. Local development only.")
+    app.add_api_route("/debug", debug_page, methods=["GET"], response_class=HTMLResponse)
+    app.add_api_route("/debug/stream", debug_stream, methods=["GET"])

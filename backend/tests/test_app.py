@@ -124,8 +124,38 @@ def test_calibrate_message_adds_world_coordinates():
         assert ws.receive_json()["type"] == "error"
 
 
-def test_debug_page():
-    assert "/debug/stream" in TestClient(app).get("/debug").text
+def test_debug_view_is_off_by_default():
+    # It shows a student's camera to anyone, so a hosted server must not serve it.
+    client = TestClient(app)
+    assert client.get("/debug").status_code == 404
+    assert client.get("/debug/stream").status_code == 404
+    with client:
+        with client.websocket_connect("/ws/frames") as ws:
+            ws.send_text(json.dumps({"type": "config", "mode": "ramp", "mass_kg": 0.1, "px_per_m": 800}))
+            ws.send_text(json.dumps({"frame_id": 1, "timestamp": 1.0}))
+            ws.send_bytes(frame_bytes())
+            assert ws.receive_json()["type"] in ("frame", "state")
+            # No frame is kept in memory for a debug viewer.
+            assert app.state.debug == {}
+
+
+def test_debug_view_only_with_local_dev_flag(monkeypatch):
+    import importlib
+    import app as app_module
+    monkeypatch.setenv("HANDSON_DEBUG_VIEW", "1")
+    try:
+        enabled = importlib.reload(app_module)
+        assert "/debug/stream" in TestClient(enabled.app).get("/debug").text
+    finally:
+        monkeypatch.delenv("HANDSON_DEBUG_VIEW")
+        importlib.reload(app_module)
+
+
+def test_classroom_and_lan_servers_force_the_debug_view_off():
+    from pathlib import Path
+    here = Path(__file__).resolve().parents[1]
+    for script in ("classroom_server.py", "serve_lan.py"):
+        assert 'os.environ.pop("HANDSON_DEBUG_VIEW", None)' in (here / script).read_text()
 
 
 def test_default_detector_is_motion(monkeypatch):

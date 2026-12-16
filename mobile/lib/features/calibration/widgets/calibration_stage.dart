@@ -13,6 +13,7 @@ import '../../../models/vec2.dart';
 import '../../../state/calibration_controller.dart';
 import '../../../state/session_controller.dart';
 import '../../../state/experiment_settings.dart';
+import '../../../state/server_consent.dart';
 import '../../../services/network/acquisition_client.dart';
 import '../../experiment/widgets/coordinate_mapper.dart';
 import 'selection_region_painter.dart';
@@ -348,14 +349,23 @@ class _CalibrationStageState extends ConsumerState<CalibrationStage> {
     final point = mapper.clampToVisible(mapper.toFrame(touch));
     final controller = ref.read(calibrationProvider.notifier);
     controller.beginAcquisition(point, frame);
+    final url = ref.read(experimentSettingsProvider).backendUrl;
+    final consent = ref.read(serverConsentProvider.notifier);
+    // Tap-to-select sends this picture to the backend, so ask first.
+    final allowed =
+        consent.isAllowed(url) ||
+        await consent.ask(ConsentRequest(url, consentReasonFor(url)));
+    if (!mounted || epoch != _selectionEpoch) return;
+    if (!allowed) {
+      controller.acquisitionFailed(
+        'Nothing was sent. Draw a box around the object instead.',
+      );
+      return;
+    }
     try {
       final proposal = await ref
           .read(acquisitionClientProvider)
-          .propose(
-            ref.read(experimentSettingsProvider).backendUrl,
-            point,
-            frame,
-          );
+          .propose(url, point, frame);
       if (!mounted || epoch != _selectionEpoch) return;
       log.i(
         'Acquisition proposal: ${proposal.reason}, box ${proposal.box?.toJson()}',

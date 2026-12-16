@@ -15,6 +15,7 @@ import '../../services/download/capture_download.dart';
 import '../../core/logging/debug_log.dart';
 import '../../state/experiment_settings.dart';
 import '../../services/camera/video_file_source.dart';
+import '../../state/server_consent.dart';
 import '../../state/session_controller.dart';
 import '../../state/video_input.dart';
 import '../debug/copy_debug_log.dart';
@@ -487,9 +488,15 @@ class _Banners extends ConsumerWidget {
           actions: [
             (
               'Use the online server',
-              () => ref
-                  .read(experimentSettingsProvider.notifier)
-                  .setBackendUrl(AppConfig.defaultBackendUrl),
+              () {
+                // The button names the server: pressing it is consent.
+                ref
+                    .read(serverConsentProvider.notifier)
+                    .allow(AppConfig.defaultBackendUrl);
+                ref
+                    .read(experimentSettingsProvider.notifier)
+                    .setBackendUrl(AppConfig.defaultBackendUrl);
+              },
             ),
           ],
         )
