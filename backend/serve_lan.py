@@ -144,6 +144,8 @@ def main():
                         help="also give the server a wss:// address through a Cloudflare quick tunnel")
     args = parser.parse_args()
 
+    # Phones and tunnels reach this server, so the camera debug view stays off.
+    os.environ.pop("HANDSON_DEBUG_VIEW", None)
     print_instructions(args.port)
     tunnel = start_tunnel(args.port) if args.tunnel else None
     if args.tunnel and tunnel is None:

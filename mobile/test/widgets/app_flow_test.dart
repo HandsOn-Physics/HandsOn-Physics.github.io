@@ -23,6 +23,7 @@ import 'package:hands_on_physics/features/calibration/widgets/calibration_stage.
 import 'package:hands_on_physics/features/experiment/widgets/telemetry_panel.dart';
 import 'package:hands_on_physics/state/calibration_controller.dart';
 import 'package:hands_on_physics/state/experiment_settings.dart';
+import 'package:hands_on_physics/state/server_consent.dart';
 import 'package:hands_on_physics/state/session_controller.dart';
 
 /// Counts how often the app tries to open the camera.
@@ -76,15 +77,26 @@ class _FakeCamera implements FrameSource {
 class _Acquisition extends AcquisitionClient {
   _Acquisition({this.fail = false});
   final bool fail;
+  int calls = 0;
   @override
   Future<AcquisitionProposal> propose(
     String url,
     Vec2 point,
     EncodedFrame frame,
-  ) async => AcquisitionProposal(
-    fail ? null : PixelRect(point.x - 16, point.y - 16, 32, 32),
-    fail ? 'no_clear_boundary' : 'enclosing_contour',
-  );
+  ) async {
+    calls++;
+    return AcquisitionProposal(
+      fail ? null : PixelRect(point.x - 16, point.y - 16, 32, 32),
+      fail ? 'no_clear_boundary' : 'enclosing_contour',
+    );
+  }
+}
+
+/// The student has already said yes to the app's own server.
+class _AllowServer extends ServerConsentController {
+  @override
+  ServerConsentState build() =>
+      const ServerConsentState(allowed: {AppConfig.defaultBackendUrl});
 }
 
 /// Smoke tests for the whole flow, at phone size, with a fake camera. They
@@ -98,6 +110,7 @@ void main() {
     WidgetTester tester, {
     String at = Routes.home,
     AcquisitionClient? acquisition,
+    bool allowServer = true,
   }) async {
     tester.view.physicalSize = const Size(390, 844) * 3;
     tester.view.devicePixelRatio = 3;
@@ -110,6 +123,8 @@ void main() {
           acquisitionClientProvider.overrideWithValue(
             acquisition ?? _Acquisition(),
           ),
+          // Most steps here are not about consent: the server is a yes.
+          if (allowServer) serverConsentProvider.overrideWith(_AllowServer.new),
           backendTestProvider.overrideWithValue(
             (url) async => const Duration(milliseconds: 12),
           ),
@@ -466,6 +481,51 @@ void main() {
     await tester.pump();
     expect(find.byType(CalibrationStage), findsOneWidget);
 
+    await unmount(tester);
+  });
+
+  testWidgets('tap-to-select asks before sending the picture to a server', (
+    tester,
+  ) async {
+    final acquisition = _Acquisition();
+    final container = await pumpApp(
+      tester,
+      acquisition: acquisition,
+      allowServer: false,
+    );
+    await openChosen(tester);
+    await tester.ensureVisible(find.textContaining('Set up'));
+    await tester.pump();
+    await tester.tap(find.textContaining('Set up'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    await tester.tap(find.byType(CalibrationStage));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('Send video to our online server'), findsOne);
+    expect(acquisition.calls, 0);
+
+    await tester.tap(find.text("Don't send video"));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Send video'), findsNothing);
+    expect(acquisition.calls, 0);
+    expect(
+      container.read(calibrationProvider).selectionError,
+      contains('Nothing was sent'),
+    );
+
+    // A no is remembered for this page: the next tap doesn't ask again.
+    await tester.tap(find.byType(CalibrationStage));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Send video'), findsNothing);
+    expect(acquisition.calls, 0);
+
+    // Choosing the server explicitly is a yes.
+    container
+        .read(serverConsentProvider.notifier)
+        .allow(container.read(experimentSettingsProvider).backendUrl);
+    await tester.tap(find.byType(CalibrationStage));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(acquisition.calls, 1);
     await unmount(tester);
   });
 

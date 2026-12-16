@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'core/routing/router.dart';
 import 'core/theme/app_theme.dart';
+import 'features/privacy/server_consent_gate.dart';
 
 class HandsOnPhysicsApp extends StatelessWidget {
   const HandsOnPhysicsApp({super.key, this.router});
@@ -18,6 +19,9 @@ class HandsOnPhysicsApp extends StatelessWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       routerConfig: router ?? appRouter,
+      // Asks before camera video leaves the device, on any screen.
+      builder: (context, child) =>
+          ServerConsentGate(child: child ?? const SizedBox.shrink()),
     );
   }
 }

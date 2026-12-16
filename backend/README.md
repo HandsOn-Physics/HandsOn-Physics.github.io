@@ -136,8 +136,11 @@ docker run --rm -p 8000:8000 handson-backend
 
 ## Debug view and sample clips
 
-**Live, from the phone or the test client:** while frames are streaming, open
-`http://<server>:8000/debug` in any browser. It shows the newest connection's frames with
+**Live, on your own computer only:** the debug view shows a student's camera to anyone
+who opens it, so it is off unless the server starts with `HANDSON_DEBUG_VIEW=1`
+(`HANDSON_DEBUG_VIEW=1 uvicorn app:app --port 8000`). Never set it on Render or any
+other hosted server; `serve_lan.py` and the classroom server always turn it off. With it
+on, while frames are streaming, open `http://localhost:8000/debug`. It shows the newest connection's frames with
 boxes, IDs, motion trails, metric positions, the calibrated plane grid and +X/+Y axes,
 plus processing time, latency and dropped frames. Everything drawn comes from the same JSON
 the app receives, so if it looks right here, the app is getting the right data.

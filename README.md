@@ -5,7 +5,7 @@ telemetry over a live camera view.
 
 The Python backend is in [`backend/`](backend/README.md). It provides the
 `/ws/frames` WebSocket used by the mobile client, object tracking,
-calibration, physics states, a browser debug view, and sample clips. See the
+calibration, physics states, a local-only debug view, and sample clips. See the
 backend README for setup, the wire protocol, and tests.
 
 ## Physics engine

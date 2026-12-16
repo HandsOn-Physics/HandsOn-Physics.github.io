@@ -147,9 +147,9 @@ class AboutScreen extends StatelessWidget {
                             'The first time, the page downloads about 27 MB '
                                 'so tracking can run on your own device. '
                                 'After that it starts quickly.',
-                            'Video stays on your device. Nothing is '
-                                'uploaded unless you switch to the online '
-                                'server in Settings.',
+                            'Video stays on your device and is never '
+                                'saved. Before any video goes to a server, '
+                                'the app asks you first and names the server.',
                             'The browser will ask to use the camera. Choose '
                                 'Allow. If you said no, allow it in the '
                                 "browser's site settings and reload.",

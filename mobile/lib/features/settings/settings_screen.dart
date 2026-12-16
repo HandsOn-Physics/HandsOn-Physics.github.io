@@ -14,6 +14,7 @@ import '../../services/camera/frame_source.dart';
 import '../../services/download/open_link.dart';
 import '../../services/network/local_tracker.dart';
 import '../../state/experiment_settings.dart';
+import '../../state/server_consent.dart';
 import '../../state/session_controller.dart';
 import '../debug/copy_debug_log.dart';
 import 'backend_url.dart';
@@ -302,7 +303,10 @@ class _BackendFormState extends ConsumerState<_BackendForm> {
   void _save() {
     _saveTimer?.cancel();
     final url = _url;
-    if (validateBackendUrl(url) == null) _settings.setBackendUrl(url);
+    if (validateBackendUrl(url) != null) return;
+    // Picking a server here is the student's own choice to send it video.
+    ref.read(serverConsentProvider.notifier).allow(url);
+    _settings.setBackendUrl(url);
   }
 
   void _useThisDevice() {
