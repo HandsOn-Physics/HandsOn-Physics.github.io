@@ -31,7 +31,7 @@ abstract final class AppConfig {
   /// runs tracking on a school computer at the full frame rate
   /// (backend/classroom_server.py, built by classroom-server.yml).
   static const String classroomServerDownload =
-      'https://github.com/rahulk462/HandsOn-Physics/releases/tag/classroom-server';
+      'https://github.com/HandsOn-Physics/HandsOn-Physics.github.io/releases/tag/classroom-server';
 
   static const bool showRecordingUi = bool.fromEnvironment(
     'SHOW_RECORDING_UI',

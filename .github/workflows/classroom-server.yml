@@ -4,8 +4,8 @@
 #
 # Pushes to main publish both downloads on the release tagged
 # classroom-server, so these links always give the newest build:
-#   https://github.com/rahulk462/HandsOn-Physics/releases/download/classroom-server/HandsOnPhysicsServer-Windows.exe
-#   https://github.com/rahulk462/HandsOn-Physics/releases/download/classroom-server/HandsOnPhysicsServer-Mac.zip
+#   https://github.com/HandsOn-Physics/HandsOn-Physics.github.io/releases/download/classroom-server/HandsOnPhysicsServer-Windows.exe
+#   https://github.com/HandsOn-Physics/HandsOn-Physics.github.io/releases/download/classroom-server/HandsOnPhysicsServer-Mac.zip
 # Other branches and pull requests only build and test them.
 name: Classroom server
 

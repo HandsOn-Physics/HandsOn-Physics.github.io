@@ -1,7 +1,10 @@
 # Builds the Flutter app for the web and publishes it on GitHub Pages, so
 # anyone can open it from a link instead of running it on localhost:
 #
-#   https://rahulk462.github.io/HandsOn-Physics/
+#   https://handson-physics.github.io/
+#
+# (or https://<owner>.github.io/<repo>/ when the repository is not named
+# <owner>.github.io; the base path below follows the repository's name).
 #
 # Pages serves over https, which phone browsers require before a page may use
 # the camera, so the link also works on an iPhone with its real camera.
@@ -40,14 +43,26 @@ jobs:
       - run: flutter analyze
       - run: flutter test
 
-      # Pages serves the site under /HandsOn-Physics/, not the domain root.
+      # A repository named <owner>.github.io is served at the domain root;
+      # any other repository is served under /<repo>/. The base path is
+      # worked out from the repository name, so a rename or transfer needs
+      # no edit here.
       # The rendering engine is bundled instead of loaded from gstatic.com,
       # so a school network that blocks Google's CDN still loads the app.
       # The backend address comes from the repository variable BACKEND_URL
       # (Settings > Secrets and variables > Actions > Variables), for
       # example wss://<your-service>.onrender.com/ws/frames. Without it the
       # app keeps the default in lib/core/config/app_config.dart.
-      - run: flutter build web --release --no-web-resources-cdn --base-href /HandsOn-Physics/ ${BACKEND_URL:+--dart-define=BACKEND_URL=$BACKEND_URL}
+      - run: |
+          repo="${GITHUB_REPOSITORY#*/}"
+          shopt -s nocasematch
+          if [[ "$repo" == "${GITHUB_REPOSITORY_OWNER}.github.io" ]]; then
+            base_href=/
+          else
+            base_href="/$repo/"
+          fi
+          echo "Base path: $base_href"
+          flutter build web --release --no-web-resources-cdn --base-href "$base_href" ${BACKEND_URL:+--dart-define=BACKEND_URL=$BACKEND_URL}
         env:
           BACKEND_URL: ${{ vars.BACKEND_URL }}
 

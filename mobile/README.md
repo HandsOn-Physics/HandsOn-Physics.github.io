@@ -12,7 +12,7 @@ The message format between app and backend is in
 
 ## Open it
 
-**[rahulk462.github.io/HandsOn-Physics](https://rahulk462.github.io/HandsOn-Physics/)**
+**[handson-physics.github.io](https://handson-physics.github.io/)**
 runs the latest `main`, nothing to install. Open the link and allow camera
 access. It is rebuilt each time `main` changes
 (`../.github/workflows/deploy-web.yml`).
@@ -27,7 +27,7 @@ access. It is rebuilt each time `main` changes
   the choice on that device.
 - **Links for students.** On the home screen, **Copy a link for students**
   under an experiment copies a link like
-  `.../HandsOn-Physics/#/experiments/pendulum` that opens it directly.
+  `https://handson-physics.github.io/#/experiments/pendulum` that opens it directly.
   Learn pages have their own links too, such as `#/learn/free-fall`.
 - **Install it.** Chrome and Edge offer Install app in the address bar, so
   it opens in its own window on a Chromebook. On a phone, Add to Home

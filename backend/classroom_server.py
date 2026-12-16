@@ -40,7 +40,7 @@ from fastapi.responses import HTMLResponse  # noqa: E402
 
 from app import app  # noqa: E402
 
-APP_URL = os.environ.get("HANDSON_APP_URL", "https://rahulk462.github.io/HandsOn-Physics/")
+APP_URL = os.environ.get("HANDSON_APP_URL", "https://handson-physics.github.io/")
 TUNNEL_URL = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 CLOUDFLARED_PATHS = (
     r"C:\Program Files (x86)\cloudflared\cloudflared.exe",
